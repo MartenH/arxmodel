@@ -210,7 +210,9 @@ pub fn (s &DocSet) merge(rules RuleSet) !&Merged {
 		m.listed.free()
 		m.runs.free()
 		m.keyed_at.free()
-		m.keys.free()
+		// the keys are views into the documents: free the list, not the texts it points at
+		mut key_list := &array(&m.keys)
+		key_list.free()
 		m.group.free()
 		m.missing.free()
 		m.kid_sort.free()
