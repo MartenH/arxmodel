@@ -261,9 +261,9 @@ apart (two variants told apart by their variation points, or two definitions who
 keeps every one, in document order.
 
 - **merge**: what the merge rules forbid: one key twice where the role is not splittable, a key
-  used in its scope already, an ordered role in two files, too many children, two fragments whose
-  text or an attribute differ, one key under two names, a pair whose holders' rules no path tells
-  apart;
+  used in its scope already, an ordered role that two files give differently, too many children,
+  two fragments whose text or an attribute differ, one key under two names, a pair whose holders'
+  rules no path tells apart;
 - **xml_schema**: each file against the XML schema it declares (the governing one where its own is
   not at hand, said): every partial model must be valid on its own ([TPS_GST_00423]);
 - **multiplicity**: each role's count in the merged model against the meta-model's
@@ -462,7 +462,12 @@ flatxml's merge does not do by itself is done here:
 - a non-splittable multi-valued role in several fragments must repeat identically ([constr_2524],
   [TPS_GST_00447]): identical repetitions are one (unkeyed items keyed by their content, a
   document's own duplicates kept apart), and documents that give it differently are reported,
-  `merge.repeated_differs`, as are two items of one key in one document;
+  `merge.repeated_differs`, as are two items of one key in one document; an ordered role repeats
+  identically when its items are also in the same order;
+- an ordered role in several documents is a split, `merge.ordered_split`, only where they give it
+  differently. Where its items of one key are one item and every document gives the same items in
+  the same order, that order is the role's and nothing is reported; the items are read from the
+  first document that gives them;
 - a structured comment (atpStructuredComment, FILE-INFO-COMMENT) is not compared
   ([TPS_GST_00382]);
 - the items of a role of several item types are keyed by the union of their types' key parts

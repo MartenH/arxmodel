@@ -76,6 +76,76 @@ fn test_a_non_splittable_role_repeats_identically() {
 	assert !a.findings.any(it.kind == 'repeated_differs')
 }
 
+fn test_an_ordered_role_repeats_identically_in_its_order() {
+	// NOTES is ordered and not splittable: a second document may repeat it, item for item
+	notes := fn (items []string) string {
+		mut out := '<NOTES>'
+		for x in items {
+			out += '<NOTE>${x}</NOTE>'
+		}
+		return out + '</NOTES>'
+	}
+	ab := notes(['a', 'b'])
+	same := lib_files('ordered_same', ['', ab], ['', ab])
+	c := checked_by(same, default_policy())
+	assert count_named(c, 'NOTE') == 2 && !c.findings.any(it.layer == .merge)
+	// the same items in another order, and a list one item longer, are given differently
+	for k, other in [notes(['b', 'a']), notes(['a', 'b', 'c'])] {
+		differ := lib_files('ordered_differ_${k}', ['', ab], ['', other])
+		d := checked_by(differ, default_policy()).findings.filter(it.layer == .merge)
+		assert d.map(it.kind) == ['repeated_differs'], d.map(it.str()).str()
+		assert d[0].path == '/Fiction#NOTES' && d[0].message.contains('an ordered role')
+		// the fragments that give it, one a document
+		assert d[0].at.len == 2
+	}
+	// where repetitions are copied, an ordered role in two documents is a split as before
+	a := checked_by(same, automat_policy()).findings.filter(it.layer == .merge)
+	assert a.map(it.kind) == ['ordered_split']
+}
+
+// checked_by_rules checks documents with no schema, by flatxml rule text.
+fn checked_by_rules(name string, rules string, docs []string) Checked {
+	dir := os.join_path(os.temp_dir(), 'arxmodel_spec_${os.getpid()}', name)
+	os.mkdir_all(dir) or { panic(err) }
+	for k, d in docs {
+		os.write_file(os.join_path(dir, '${k}.arxml'), d) or { panic(err) }
+	}
+	m := load([dir]) or { panic(err) }
+	flat := Flat{
+		rules: flatxml.parse_rules(rules) or { panic(err) }
+	}
+	return check_with(m, flat, 'rules', default_policy().settings(), default_policy(), CheckOptions{
+		skip_references: true
+	}) or { panic(err) }
+}
+
+fn test_an_ordered_role_split_by_key_is_a_split_only_where_documents_differ() {
+	// STEPS is ordered and its steps of one name are one step, as a splittable ordered role's
+	rules := 'RECIPE SHORT-NAME single merge\nRECIPE STEPS single merge\nSTEPS STEP key=SHORT-NAME merge ordered\n'
+	recipe := fn (steps string) string {
+		return '<RECIPE><SHORT-NAME>Stew</SHORT-NAME><STEPS>${steps}</STEPS></RECIPE>'
+	}
+	chop := '<STEP UUID="1"><SHORT-NAME>chop</SHORT-NAME><MINUTES>5</MINUTES></STEP>'
+	boil := '<STEP><SHORT-NAME>boil</SHORT-NAME><MINUTES>40</MINUTES></STEP>'
+	// every document gives the same steps in the same order (an attribute not compared aside)
+	same := checked_by_rules('steps_same', rules, [recipe(chop + boil),
+		recipe(chop.replace('"1"', '"2"') + boil), recipe(chop + boil)])
+	assert count_named(same, 'STEP') == 2 && !same.findings.any(it.layer == .merge)
+	// another order, a step more, a step with other content: the order, or what the merge
+	// left out, is not what every document says
+	for k, other in [boil + chop, chop + boil + boil.replace('boil', 'serve'),
+		chop + boil.replace('40', '45')] {
+		c := checked_by_rules('steps_differ_${k}', rules, [recipe(chop + boil), recipe(other)])
+		found := c.findings.filter(it.layer == .merge)
+		assert found.map(it.kind) == ['ordered_split'], found.map(it.str()).str()
+		assert found[0].what == 'STEP' && found[0].at.len == 1 + other.count('<STEP')
+	}
+	// steps that are not merged by key stay a split, alike or not
+	each := rules.replace('key=SHORT-NAME merge ordered', 'ordered')
+	e := checked_by_rules('steps_each', each, [recipe(chop + boil), recipe(chop + boil)])
+	assert e.findings.filter(it.layer == .merge).map(it.kind) == ['ordered_split']
+}
+
 fn test_a_structured_comment_is_not_compared() {
 	// [TPS_GST_00382]: FILE-NOTE is an atpStructuredComment
 	m := lib_files('note', ['<FILE-NOTE>one</FILE-NOTE>', ''], [
@@ -151,11 +221,11 @@ fn test_each_node_by_the_rule_applied_to_it() {
 		return '<ITEMS><BOOK><SHORT-NAME>Dune</SHORT-NAME><TAG-SET><TAG>${book}</TAG></TAG-SET></BOOK></ITEMS><TAG-SET><TAG>${shelf}</TAG></TAG-SET>'
 	}
 	books := lib_files('books', ['', tags('a', 'x')], ['', tags('a', 'y')])
-	assert !checked_by(books, default_policy()).findings.any(it.kind == 'repeated_differs')
-	// the shelf's is ordered: in two documents that is an ordered split, which flatxml says
+	assert !checked_by(books, default_policy()).findings.any(it.layer == .merge)
+	// the shelf's is ordered too: repeated with another tag, it is given differently
 	shelves := lib_files('shelves', ['', tags('a', 'x')], ['', tags('b', 'x')])
-	c := checked_by(shelves, default_policy())
-	assert c.findings.filter(it.kind == 'ordered_split').map(it.path) == ['/Fiction#TAG-SET']
+	c := checked_by(shelves, default_policy()).findings.filter(it.layer == .merge)
+	assert c.map(it.kind) == ['repeated_differs'] && c[0].path == '/Fiction#TAG-SET'
 }
 
 fn test_content_hashes() {

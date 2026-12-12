@@ -1026,8 +1026,13 @@ fn check_typed(m &Model, flat0 Flat, source string, st Settings, p Policy, opts 
 			message:  'holders with different rules no parent path tells apart, ${x.occurs} in the documents: ${x.rules.join('; ')}'
 		}
 	}
+	is_repeat := repeat_flags(flat.rules, flat.repeat_rules)
 	for k, pr in view.problems {
 		if flat.unkeyed_by_design && pr.kind == .missing_key {
+			continue
+		}
+		// an ordered role in several documents that give it alike is no split
+		if pr.kind == .ordered_split && settled_split(view, pr, flat.rules, is_repeat, mut ch) {
 			continue
 		}
 		// structured comments are not compared, by the policy
@@ -1064,7 +1069,7 @@ fn check_typed(m &Model, flat0 Flat, source string, st Settings, p Policy, opts 
 	if !fold {
 		findings << case_only_findings(mut view, index, flat.rules, p)
 	}
-	findings << repeated_findings(mut view, index, flat.rules, flat.repeat_rules, mut ch, p)
+	findings << repeated_findings(mut view, index, flat.rules, is_repeat, mut ch, p)
 	mut times := map[string]time.Duration{}
 	times['merge'] = sw.elapsed() - paths_took
 	times['paths'] = paths_took
