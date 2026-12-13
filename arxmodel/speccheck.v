@@ -348,9 +348,10 @@ fn compare_short_fold(a &ShortAt, b &ShortAt) int {
 // fold_cmp orders two strings by their bytes in ASCII lower case.
 fn fold_cmp(a string, b string) int {
 	n := if a.len < b.len { a.len } else { b.len }
+	// i < n <= both lengths: no checked index per byte
 	for i in 0 .. n {
-		mut x := a[i]
-		mut y := b[i]
+		mut x := unsafe { a.str[i] }
+		mut y := unsafe { b.str[i] }
 		if x >= `A` && x <= `Z` {
 			x += 32
 		}
@@ -369,16 +370,21 @@ fn fold_cmp(a string, b string) int {
 fn key_part(key string, part int) string {
 	mut start := 0
 	mut k := 0
-	for i in 0 .. key.len {
-		if key[i] == flatxml.key_sep[0] {
-			if k == part {
-				return unsafe { tos(key.str + start, i - start) }
-			}
-			k++
-			start = i + 1
+	// the separators found by memchr, not by a checked index per byte
+	for start <= key.len {
+		rest := key.len - start
+		at := if rest == 0 { unsafe { nil } } else { unsafe { C.memchr(key.str + start, flatxml.key_sep[0], rest) } }
+		end := if at == unsafe { nil } { key.len } else { int(u64(at) - u64(key.str)) }
+		if k == part {
+			return unsafe { tos(key.str + start, end - start) }
 		}
+		if at == unsafe { nil } {
+			break
+		}
+		k++
+		start = end + 1
 	}
-	return if k == part { unsafe { tos(key.str + start, key.len - start) } } else { '' }
+	return ''
 }
 
 fn case_only_findings(mut v flatxml.Merged, ix &PathIndex, rules flatxml.RuleSet, p Policy) []Finding {
