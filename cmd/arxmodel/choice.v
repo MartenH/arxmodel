@@ -85,7 +85,7 @@ fn choose(o Opts, models []&arxmodel.Model, policy arxmodel.Policy) !Chosen {
 // layer with a schema, the merge and references otherwise.
 fn check_by(ch &Chosen, m &arxmodel.Model, policy arxmodel.Policy, opts arxmodel.CheckOptions) !arxmodel.Checked {
 	if ch.typing != unsafe { nil } {
-		return arxmodel.check(m, ch.sc, opts)
+		return arxmodel.check_governed(m, ch.sc, ch.flat, ch.name, ch.typing, opts)
 	}
 	return arxmodel.check_with(m, ch.flat, ch.name, ch.st, policy, opts)
 }

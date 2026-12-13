@@ -912,7 +912,15 @@ pub fn with_settings(rs flatxml.RuleSet, fold bool, ignore []string) flatxml.Rul
 pub fn check(m &Model, sc &Schemas, opts CheckOptions) !Checked {
 	flat, name := governing_flat(sc)!
 	gov := governing_use(sc)!
-	mut ty := new_typing(gov.schema)
+	return check_governed(m, sc, flat, name, new_typing(gov.schema), opts)
+}
+
+// check_governed is check by the governing schema's rules and typing as governing_flat and
+// new_typing make them, for a caller that already holds them: making the rules again costs a
+// tenth of a check on a large model.
+pub fn check_governed(m &Model, sc &Schemas, flat Flat, name string, ty0 &Typing, opts CheckOptions) !Checked {
+	gov := governing_use(sc)!
+	mut ty := unsafe { ty0 }
 	mut c := check_typed(m, flat, name, sc.policy.settings(), sc.policy, opts, ty)!
 	if !opts.skip_xml {
 		sw := time.new_stopwatch()
