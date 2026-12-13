@@ -38,6 +38,11 @@ mut:
 	sibs []HashAt
 	// ordered_alike's scratch: the items of the first fragment that gives a role
 	seq []u64
+	// hash_at's scratch: one element's attributes, a hash each
+	attr_hs []u64
+	// slot's last answer: most calls ask for the document of the call before
+	last_doc  voidptr
+	last_slot int
 }
 
 // HashAt is an item's content hash and its place among its parent's children.
@@ -91,10 +96,15 @@ fn mix(h u64, x u64) u64 {
 }
 
 fn (mut ch ContentHashes) slot(d &flatxml.Doc) int {
+	if voidptr(d) == ch.last_doc && ch.last_doc != unsafe { nil } {
+		return ch.last_slot
+	}
 	if k := ch.doc_of[voidptr(d)] {
+		ch.last_doc, ch.last_slot = voidptr(d), k
 		return k
 	}
 	k := ch.hashes.len
+	ch.last_doc, ch.last_slot = voidptr(d), k
 	ch.doc_of[voidptr(d)] = k
 	ch.hashes << []u64{len: d.tag.len}
 	ch.key_at << []u32{}
@@ -111,21 +121,22 @@ fn (mut ch ContentHashes) hash_at(k int, d &flatxml.Doc, i u32) u64 {
 		return ch.hashes[k][i]
 	}
 	mut h := mix(u64(0xcbf29ce484222325), ch.name_hash(d, i))
-	// attributes, sorted by name
+	// attributes, each `identity=value` hashed without making the string, the hashes sorted so
+	// the order written does not count
 	lo, hi := d.attr_range(i)
 	if hi > lo {
-		mut attrs := []string{}
+		ch.attr_hs.clear()
 		for a := lo; a < hi; a++ {
 			name := d.attr_name(a)
 			id := d.tab.name(d.attr_id(a))
 			if name !in ch.ignore && id !in ch.ignore && id !in ch.ignored && !d.is_ns_decl(a) {
 				// by its identity (an expanded name in a namespace), as the merge compares it
-				attrs << '${id}=${d.attr_value(a)}'
+				ch.attr_hs << attr_hash(id, d.attr_value(a))
 			}
 		}
-		attrs.sort()
-		for a in attrs {
-			h = mix(h, fnv1a.sum64_string(a))
+		ch.attr_hs.sort()
+		for x in ch.attr_hs {
+			h = mix(h, x)
 		}
 	}
 	// own text, run by run in its slot among the children (indentation alone is no text), and
@@ -172,12 +183,27 @@ fn (mut ch ContentHashes) name_hash(d &flatxml.Doc, i u32) u64 {
 	return h
 }
 
+// attr_hash is the FNV-1a hash of `id=value`, made without the string.
+fn attr_hash(id string, value string) u64 {
+	mut h := u64(0xcbf29ce484222325)
+	for i in 0 .. id.len {
+		h = (h ^ unsafe { id.str[i] }) * u64(0x100000001b3)
+	}
+	h = (h ^ `=`) * u64(0x100000001b3)
+	for i in 0 .. value.len {
+		h = (h ^ unsafe { value.str[i] }) * u64(0x100000001b3)
+	}
+	return h
+}
+
 // mix_text mixes a text node's (or an element's own) text into h, in its slot: text that is only
 // white space (indentation) is none.
 fn mix_text(h u64, slot u64, d &flatxml.Doc, i u32) u64 {
 	raw := d.text_raw(i)
 	mut blank := true
-	for b in raw {
+	// i < raw.len: no checked index per byte
+	for k in 0 .. raw.len {
+		b := unsafe { raw.str[k] }
 		if b != ` ` && b != `\n` && b != `\t` && b != `\r` {
 			blank = false
 			break
@@ -373,7 +399,11 @@ fn key_part(key string, part int) string {
 	// the separators found by memchr, not by a checked index per byte
 	for start <= key.len {
 		rest := key.len - start
-		at := if rest == 0 { unsafe { nil } } else { unsafe { C.memchr(key.str + start, flatxml.key_sep[0], rest) } }
+		at := if rest == 0 {
+			unsafe { nil }
+		} else {
+			unsafe { C.memchr(key.str + start, flatxml.key_sep[0], rest) }
+		}
 		end := if at == unsafe { nil } { key.len } else { int(u64(at) - u64(key.str)) }
 		if k == part {
 			return unsafe { tos(key.str + start, end - start) }
