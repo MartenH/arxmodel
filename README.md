@@ -39,7 +39,8 @@ A merge is made of three things, kept apart:
    specification item it concerns: `[merge]` absent keys, the case of keys, attributes that may
    differ, items and primitive values named by their role alone, non-splittable repetitions,
    items of several types, ECUC values by definition, repeated-choice content, structured
-   comments; `[schema]` which release governs, splittability; `[references]` the package element;
+   comments, elements in every fragment; `[schema]` which release governs, splittability;
+   `[references]` the package element;
    `[severity]` each finding's severity. Every setting must be given, with a value of its type
    this build supports; an unknown table, key or value is refused by name.
    [policy.schema.json](arxmodel/policy.schema.json) is its JSON Schema (draft-07, generated from the code's
@@ -474,6 +475,28 @@ flatxml's merge does not do by itself is done here:
   ([TPS_GST_00416]).
 
 `arxmodel policy --diff automat` lists how the `automat` profile differs from it.
+
+### Files that hold whole copies
+
+By the specification a fragment of a split element gives what it holds: a single-valued role in
+one file and not in the other is a split, not a fault, and so is a list item only one file has.
+Where files hold whole copies of an element instead (one definition repeated in several files,
+exported or copied), a copy without what another gives is a contradiction the merge resolves
+silently, by keeping what any copy has. The policy's `in_every_fragment` names the elements of
+which every fragment that has the parent holds one:
+
+```toml
+[merge]
+in_every_fragment = ["CATEGORY", "LONG-NAME"]
+```
+
+An element named there that some fragments of its parent give and others do not is reported,
+`merge.not_in_all`, at its own path, with its own places and then the first fragment of its
+parent without it. It applies to single-valued roles and to list items that are one item across
+fragments (by their key); an item the merge keeps apart from every other is not judged, and the
+items of a repeated or an ordered role have their own findings (`merge.repeated_differs`,
+`merge.ordered_split`). Both built-in profiles name none. The severity is the policy's, by kind or
+by element (`"merge.not_in_all:CATEGORY" = "warning"`).
 
 ### Filters
 

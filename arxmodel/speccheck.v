@@ -7,7 +7,8 @@ import hash.fnv1a
 // that differ only in case ([constr_2508]), and a non-splittable role repeated in several
 // fragments that is not repeated identically ([constr_2524], [TPS_GST_00447]). And the ordered
 // split flatxml's merge reports of every ordered role in more than one document is settled here:
-// it is a split only where the documents give the role differently.
+// it is a split only where the documents give the role differently. One check is the policy's own,
+// not the specification's: the elements it names are given by every fragment of their parent.
 
 // content_mark starts a content key: a separator no text can hold, so a content key is never a
 // name's, and paths show such an item by its place rather than by its key.
@@ -663,4 +664,81 @@ fn collision_finding(mut v flatxml.Merged, ix &PathIndex, c flatxml.MNode, p Pol
 		message:  'two items of one key written together, in a role that is not splittable'
 		at:       c.fragments().map(v.pos(it))
 	}
+}
+
+// not_in_all_findings are the elements the policy names (in_every_fragment) that some fragments
+// of their parent give and others do not. The specification lets each fragment give what it
+// holds; a policy names the elements of which every fragment that has the parent holds a copy.
+// A finding's places are the element's own, then the first fragment of its parent without it.
+fn not_in_all_findings(mut v flatxml.Merged, ix &PathIndex, rules flatxml.RuleSet, is_repeat []bool, p Policy) []Finding {
+	if p.in_every_fragment.len == 0 {
+		return []
+	}
+	mut out := []Finding{}
+	// per name id: 1 where the policy names it, 2 where not, 0 until looked up
+	mut named := []u8{}
+	for i in 0 .. v.len() {
+		n := v.node(u32(i))
+		nf := n.fragment_count()
+		if nf < 2 {
+			continue
+		}
+		for c in n.children() {
+			tag := int(c.tag())
+			if tag >= named.len {
+				named << []u8{len: tag + 1 - named.len}
+			}
+			if named[tag] == 0 {
+				named[tag] = if c.name() in p.in_every_fragment { u8(1) } else { 2 }
+			}
+			if named[tag] == 2 {
+				continue
+			}
+			// only a child that is one with another fragment's is judged: a single one, or one of
+			// a key; one the merge keeps apart from every other is in one fragment by its nature.
+			// The items of a repeated role and of an ordered one have their own findings
+			// (merge.repeated_differs, merge.ordered_split)
+			k := c.rule_number() or { continue }
+			r := rules.rules[k]
+			if is_repeat[k] || (!r.single && (r.ordered || !c.keyed())) {
+				continue
+			}
+			// the fragments of n that hold a fragment of c, and the first that holds none
+			cf := c.fragment_count()
+			mut have := 0
+			mut without := -1
+			for j in 0 .. nf {
+				f := n.fragment(j)
+				mut held := false
+				for x in 0 .. cf {
+					g := c.fragment(x)
+					if g.doc == f.doc && g.parent().i == f.i {
+						held = true
+						break
+					}
+				}
+				if held {
+					have++
+				} else if without < 0 {
+					without = j
+				}
+			}
+			if without < 0 {
+				continue
+			}
+			what := c.name()
+			mut at := c.fragments().map(v.pos(it))
+			at << v.pos(n.fragment(without))
+			out << Finding{
+				layer:    .merge
+				kind:     'not_in_all'
+				what:     what
+				severity: p.severity(.merge, 'not_in_all', what)
+				path:     merged_path(c, ix)
+				message:  'given by ${have} of the ${nf} fragments of its ${n.name()}, not by the one at the last place'
+				at:       at
+			}
+		}
+	}
+	return out
 }

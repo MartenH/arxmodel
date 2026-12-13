@@ -36,7 +36,7 @@ fn cmd_policy(o Opts) {
 		allowed := match st.kind {
 			.choice { st.allowed.map('"${it}"').join(' | ') }
 			.boolean { 'true | false' }
-			.names { 'a list of attribute names' }
+			.names { 'a list of names' }
 			.element { 'an element name' }
 			.table { 'a table of "Class.role" = "role"' }
 		}

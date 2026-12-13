@@ -1070,6 +1070,7 @@ fn check_typed(m &Model, flat0 Flat, source string, st Settings, p Policy, opts 
 		findings << case_only_findings(mut view, index, flat.rules, p)
 	}
 	findings << repeated_findings(mut view, index, flat.rules, is_repeat, mut ch, p)
+	findings << not_in_all_findings(mut view, index, flat.rules, is_repeat, p)
 	mut times := map[string]time.Duration{}
 	times['merge'] = sw.elapsed() - paths_took
 	times['paths'] = paths_took

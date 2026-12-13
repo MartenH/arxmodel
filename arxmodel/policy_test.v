@@ -97,6 +97,14 @@ fn test_names_in_a_policy_are_names() {
 		'xsi:type',
 		'T-1',
 	]
+	// elements every fragment gives: a list of element names
+	refused(policy_text_with('in_every_fragment', '"BOOK"'), '`merge.in_every_fragment` takes a list of element names, not "BOOK"')
+	refused(policy_text_with('in_every_fragment', '["A B"]'), '`merge.in_every_fragment`: "A B" is not an element name')
+	assert policy_with('in_every_fragment', '["BOOK", "OPENING-HOURS"]').in_every_fragment == [
+		'BOOK',
+		'OPENING-HOURS',
+	]
+	assert default_policy().in_every_fragment.len == 0 && automat_policy().in_every_fragment.len == 0
 	refused(policy_text_with('package_element', '"AR PACKAGE"'), '`references.package_element` takes an element name, not "AR PACKAGE"')
 	// a severity key: an element, or @ and an attribute, after the kind
 	refused(with_severity('"merge.value_differs:SHORT NAME" = "error"'), '`SHORT NAME` is not an element name or an @attribute name')

@@ -146,6 +146,50 @@ fn test_an_ordered_role_split_by_key_is_a_split_only_where_documents_differ() {
 	assert e.findings.filter(it.layer == .merge).map(it.kind) == ['ordered_split']
 }
 
+fn test_an_element_the_policy_names_is_in_every_fragment() {
+	// a single-valued role given by one document and not by the other: what a split is, unless
+	// the policy names the element
+	motto := '<MOTTO>read</MOTTO>'
+	m := lib_files('not_in_all', ['', motto], ['', ''])
+	assert !checked_by(m, default_policy()).findings.any(it.layer == .merge)
+	mut p := default_policy()
+	p.in_every_fragment = ['MOTTO', 'BOOK', 'OPENING-HOURS']
+	d := checked_by(m, p).findings.filter(it.layer == .merge)
+	assert d.map(it.kind) == ['not_in_all'], d.map(it.str()).str()
+	assert d[0].what == 'MOTTO' && d[0].path == '/Fiction#MOTTO'
+	assert d[0].message == 'given by 1 of the 2 fragments of its SHELF, not by the one at the last place'
+	// its own place, then the shelf without it
+	assert d[0].at.len == 2 && d[0].at[0].contains('0.arxml:') && d[0].at[1].contains('1.arxml:')
+	assert d[0].severity == .error
+	// given by both, it is in all
+	both := lib_files('in_all', ['', motto], ['', motto])
+	assert !checked_by(both, p).findings.any(it.layer == .merge)
+	// an element that is no role is kept apart from every other: in one fragment by its nature
+	hours := '<OPENING-HOURS>9-17</OPENING-HOURS>'
+	no_role := lib_files('no_role_not_in_all', ['', hours], ['', hours])
+	assert !checked_by(no_role, p).findings.any(it.layer == .merge)
+	// an item of a list is in every fragment of the list: one that a document leaves out is not
+	book := fn (name string) string {
+		return '<BOOK><SHORT-NAME>${name}</SHORT-NAME></BOOK>'
+	}
+	items := lib_files('item_not_in_all', ['', '<ITEMS>${book('Dune')}${book('Emma')}</ITEMS>'], [
+		'',
+		'<ITEMS>${book('Dune')}</ITEMS>',
+	])
+	c := checked_by(items, p).findings.filter(it.layer == .merge)
+	assert c.map(it.kind) == ['not_in_all'] && c[0].path == '/Fiction/Emma', c.map(it.str()).str()
+	assert c[0].message.contains('fragments of its ITEMS')
+	// the severity is the policy's, by kind or by element
+	p.severities['merge.not_in_all'] = .warning
+	p.severities['merge.not_in_all:BOOK'] = .ignore
+	assert checked_by(m, p).findings.filter(it.layer == .merge).map(it.severity) == [
+		Severity.warning,
+	]
+	assert checked_by(items, p).findings.filter(it.layer == .merge).map(it.severity) == [
+		Severity.ignore,
+	]
+}
+
 fn test_a_structured_comment_is_not_compared() {
 	// [TPS_GST_00382]: FILE-NOTE is an atpStructuredComment
 	m := lib_files('note', ['<FILE-NOTE>one</FILE-NOTE>', ''], [

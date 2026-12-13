@@ -70,6 +70,12 @@ const default_policy_text = '#:schema ./policy.schema.json\n' +
 	'# merged ([TPS_GST_00382]): its differences are not reported.\n' +
 	'file_info_comment = "ignore"\n' +
 	'\n' +
+	'# Elements that every fragment of their parent gives, where any does: one given by some\n' +
+	'# fragments of its parent and not by the others is reported (merge.not_in_all). None: a\n' +
+	'# split element\'s fragments each give what they hold. A policy for files that hold whole\n' +
+	'# copies of an element names the elements a copy may not leave out.\n' +
+	'in_every_fragment = []\n' +
+	'\n' +
 	'[schema]\n' +
 	'# Which release governs a model whose files declare several: "newest_declared", the newest the\n' +
 	'# files declare, or the newest at hand when that one is not.\n' +
@@ -196,6 +202,9 @@ const automat_policy_text = '#:schema ./policy.schema.json\n' +
 	'# A structured comment (FILE-INFO-COMMENT) compared like any content, so differing comments are\n' +
 	'# reported. Differs from [TPS_GST_00382] ("ignore").\n' +
 	'file_info_comment = "compare"\n' +
+	'\n' +
+	'# As in policy.toml.\n' +
+	'in_every_fragment = []\n' +
 	'\n' +
 	'[schema]\n' +
 	'# Which release governs a model whose files declare several: "newest_declared", the newest the\n' +
