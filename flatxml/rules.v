@@ -90,8 +90,11 @@ pub:
 	single  bool    // the aggregation holds one child
 	merge   bool    // occurrences of one key (or of a single child) are one child
 	// ordered and max are for keyed and each aggregations; a single one holds one child a name
-	ordered bool // the order means something: every child from one document, kept as written
-	max     int  // the most children the aggregation may hold; 0 for no limit
+	// ordered: the order means something. The children are kept as written, and come from one
+	// document; or, under a keyed rule that merges, from documents that each give the same
+	// children (names and keys) in the same order
+	ordered bool
+	max     int // the most children the aggregation may hold; 0 for no limit
 }
 
 // RuleSet is the rules of a merge. A child is matched by the most specific rule for its parent:

@@ -121,7 +121,7 @@ fn checked_by_rules(name string, rules string, docs []string) Checked {
 
 fn test_an_ordered_role_split_by_key_is_a_split_only_where_documents_differ() {
 	// STEPS is ordered and its steps of one name are one step, as a splittable ordered role's
-	rules := 'RECIPE SHORT-NAME single merge\nRECIPE STEPS single merge\nSTEPS STEP key=SHORT-NAME merge ordered\n'
+	rules := 'RECIPE SHORT-NAME single merge\nRECIPE STEPS single merge\nSTEPS STEP key=SHORT-NAME merge ordered\nSTEP MINUTES single merge\n'
 	recipe := fn (steps string) string {
 		return '<RECIPE><SHORT-NAME>Stew</SHORT-NAME><STEPS>${steps}</STEPS></RECIPE>'
 	}
@@ -131,15 +131,20 @@ fn test_an_ordered_role_split_by_key_is_a_split_only_where_documents_differ() {
 	same := checked_by_rules('steps_same', rules, [recipe(chop + boil),
 		recipe(chop.replace('"1"', '"2"') + boil), recipe(chop + boil)])
 	assert count_named(same, 'STEP') == 2 && !same.findings.any(it.layer == .merge)
-	// another order, a step more, a step with other content: the order, or what the merge
-	// left out, is not what every document says
-	for k, other in [boil + chop, chop + boil + boil.replace('boil', 'serve'),
-		chop + boil.replace('40', '45')] {
+	// another order, a step more: the order, or what the merge left out, is not what every
+	// document says
+	for k, other in [boil + chop, chop + boil + boil.replace('boil', 'serve')] {
 		c := checked_by_rules('steps_differ_${k}', rules, [recipe(chop + boil), recipe(other)])
 		found := c.findings.filter(it.layer == .merge)
 		assert found.map(it.kind) == ['ordered_split'], found.map(it.str()).str()
 		assert found[0].what == 'STEP' && found[0].at.len == 1 + other.count('<STEP')
 	}
+	// the same steps in the same order, one with other content: one list, the step's own finding
+	v := checked_by_rules('steps_value', rules, [recipe(chop + boil),
+		recipe(chop + boil.replace('40', '45'))])
+	vf := v.findings.filter(it.layer == .merge)
+	assert vf.map(it.kind) == ['value_differs'], vf.map(it.str()).str()
+	assert vf[0].what == 'MINUTES' && count_named(v, 'STEP') == 2
 	// steps that are not merged by key stay a split, alike or not
 	each := rules.replace('key=SHORT-NAME merge ordered', 'ordered')
 	e := checked_by_rules('steps_each', each, [recipe(chop + boil), recipe(chop + boil)])

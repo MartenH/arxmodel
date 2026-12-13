@@ -6,8 +6,9 @@ import hash.fnv1a
 // The checks the specification's merge asks for that flatxml's merge does not make: short names
 // that differ only in case ([constr_2508]), and a non-splittable role repeated in several
 // fragments that is not repeated identically ([constr_2524], [TPS_GST_00447]). And the ordered
-// split flatxml's merge reports of every ordered role in more than one document is settled here:
-// it is a split only where the documents give the role differently. One check is the policy's own,
+// split flatxml's merge reports is settled here: flatxml takes documents that give the same items
+// by key in the same order as one list, and what it still reports is a split only where the
+// documents give the role differently by content. One check is the policy's own,
 // not the specification's: the elements it names are given by every fragment of their parent.
 
 // content_mark starts a content key: a separator no text can hold, so a content key is never a
@@ -477,8 +478,8 @@ fn repeat_flags(rules flatxml.RuleSet, repeat []int) []bool {
 
 // ordered_alike reports whether every fragment of n that gives the items named gives the same
 // ones, by their content, in the same order; and how many fragments give any. The merged items
-// of an ordered role are those of the first document that gives it, so what each fragment gives
-// is read from the fragment itself.
+// of an ordered role that is split are those of the first document that gives it, so what each
+// fragment gives is read from the fragment itself.
 fn (mut ch ContentHashes) ordered_alike(n flatxml.MNode, children []string) (bool, int) {
 	mut alike := true
 	mut giving := 0
@@ -511,11 +512,11 @@ fn (mut ch ContentHashes) ordered_alike(n flatxml.MNode, children []string) (boo
 	return alike, giving
 }
 
-// settled_split reports whether an ordered split, as flatxml reports any ordered role in more
-// than one document, is no finding of its own. A repeated role's is not: repeated_findings
-// compares what its fragments give. Nor is that of a role whose items of one key are one item,
-// where every document gives the same items in the same order: the order is the one they share,
-// and the items the merge left out are the ones it kept.
+// settled_split reports whether an ordered split flatxml reports is no finding of its own. A
+// repeated role's is not: repeated_findings compares what its fragments give. Nor is that of a
+// role whose items merge by key where every document gives the same items, by content, in the
+// same order (flatxml splits such a role when an item has no key): the order is the one they
+// share, and the items the merge left out are the ones it kept.
 fn settled_split(v &flatxml.Merged, pr flatxml.Problem, rules flatxml.RuleSet, is_repeat []bool, mut ch ContentHashes) bool {
 	n := v.node(pr.node)
 	// the items kept have the rule: one rule names a child of a parent

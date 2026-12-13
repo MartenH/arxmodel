@@ -466,9 +466,11 @@ flatxml's merge does not do by itself is done here:
   `merge.repeated_differs`, as are two items of one key in one document; an ordered role repeats
   identically when its items are also in the same order;
 - an ordered role in several documents is a split, `merge.ordered_split`, only where they give it
-  differently. Where its items of one key are one item and every document gives the same items in
-  the same order, that order is the role's and nothing is reported; the items are read from the
-  first document that gives them;
+  differently. Where its items of one key are one item and every document gives the same items,
+  by key, in the same order, that order is the role's: the items merge by key, and what differs
+  inside one is that item's finding. Documents that give other items, another order or another
+  count are the split, and the role's items are then those of the first document. Items without
+  a key are compared by content: given alike by every document, nothing is reported;
 - a structured comment (atpStructuredComment, FILE-INFO-COMMENT) is not compared
   ([TPS_GST_00382]);
 - the items of a role of several item types are keyed by the union of their types' key parts
