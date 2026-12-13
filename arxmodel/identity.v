@@ -87,7 +87,7 @@ mut:
 	// per name table seen by `observe`, what depends only on names, decided once; keys are
 	// read for every element, so they read these instead of matching and looking up strings
 	tabs []&TabFacts
-	// per depth of observe_node, one parent's value keys (see ValueKeys.keys_at)
+	// per depth of observe_node, one parent's value keys, kept between parents
 	keys_at [][]string
 }
 
