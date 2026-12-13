@@ -490,9 +490,11 @@ pub fn (rs &RuleSet) to_flat(opts FlatOptions) Flat {
 		}
 	}
 	rs.fill_above(mut c, f.scoped, rs.names_of())
-	// per parent path, the rules (by their first candidate) to give it: `above parent rule`
+	// per parent path, the rules (by their first candidate) to give it: `above parent rule`, once
+	// each, in the order found, and by parent
 	mut scoped := map[string]bool{}
-	mut scoped_order := []string{}
+	mut scoped_rules := []ScopedRule{}
+	mut scoped_of := map[string][]int{}
 	for pair in f.scoped {
 		ks := c.by_pair[pair]
 		first := c.list[ks[0]]
@@ -529,7 +531,8 @@ pub fn (rs &RuleSet) to_flat(opts FlatOptions) Flat {
 			key := '${a} ${first.parent} ${pick.rule}'
 			if key !in scoped {
 				scoped[key] = true
-				scoped_order << key
+				scoped_of[first.parent] << scoped_rules.len
+				scoped_rules << ScopedRule{a, first.parent, pick.rule}
 			}
 		}
 	}
@@ -537,7 +540,7 @@ pub fn (rs &RuleSet) to_flat(opts FlatOptions) Flat {
 	// rule and spec together; each scoped rule beside its unscoped counterpart
 	mut rules := []flatxml.Rule{}
 	mut done := map[int]bool{}
-	mut done_scoped := map[string]bool{}
+	mut done_scoped := []bool{len: scoped_rules.len}
 	for k0, x in c.list {
 		if k0 in done || c.by_pair['${x.parent} ${x.child}'][0] != k0 {
 			continue
@@ -553,15 +556,15 @@ pub fn (rs &RuleSet) to_flat(opts FlatOptions) Flat {
 		}
 		f.emit(c, x.parent, group, opts.keyless, mut rules)
 		// the scoped rules of this parent whose rule's first pair this is
-		for key in scoped_order {
-			if key in done_scoped {
+		for sk in scoped_of[x.parent] or { []int{} } {
+			if done_scoped[sk] {
 				continue
 			}
-			a, parent, rule := key.split(' ')[0], key.split(' ')[1], key.split(' ')[2].int()
-			if parent != x.parent || !group.any(c.list[it].child in c.children_of(rule, parent)) {
+			a, parent, rule := scoped_rules[sk].above, scoped_rules[sk].parent, scoped_rules[sk].rule
+			if !group.any(c.list[it].child in c.children_of(rule, parent)) {
 				continue
 			}
-			done_scoped[key] = true
+			done_scoped[sk] = true
 			// the whole role under the path: every item kind, grouped by spec
 			mut left := c.of_rule(rule, parent)
 			for left.len > 0 {
@@ -625,10 +628,13 @@ pub fn (rs &RuleSet) to_flat(opts FlatOptions) Flat {
 	descs := f.described.clone()
 	f.described = at.map(descs[it])
 	// the repeated roles' rules, by their place in the sorted list
-	old_repeat := f.repeat_rules.clone()
+	mut was_repeat := []bool{len: rules.len}
+	for i in f.repeat_rules {
+		was_repeat[i] = true
+	}
 	f.repeat_rules = []
 	for k, i in at {
-		if i in old_repeat {
+		if was_repeat[i] {
 			f.repeat_rules << k
 		}
 	}
@@ -637,6 +643,13 @@ pub fn (rs &RuleSet) to_flat(opts FlatOptions) Flat {
 		rules: at.map(rules[it])
 	}
 	return f
+}
+
+// ScopedRule is a rule given under a path: the name above the parent, the parent, and the rule.
+struct ScopedRule {
+	above  string
+	parent string
+	rule   int
 }
 
 // content_order is, per element name, the place of each child element name in the content
