@@ -979,9 +979,17 @@ fn lower(c u8) u8 {
 // compare_keys orders two keys by their bytes, or by their bytes in lower case.
 fn compare_keys(a string, b string, fold bool) int {
 	n := if a.len < b.len { a.len } else { b.len }
+	// as written: one memcmp, not a checked index per byte (keys share long prefixes)
+	if !fold {
+		c := if n == 0 { 0 } else { unsafe { C.memcmp(a.str, b.str, n) } }
+		if c != 0 {
+			return if c < 0 { -1 } else { 1 }
+		}
+		return a.len - b.len
+	}
 	for i in 0 .. n {
-		x := if fold { lower(a[i]) } else { a[i] }
-		y := if fold { lower(b[i]) } else { b[i] }
+		x := lower(unsafe { a.str[i] })
+		y := lower(unsafe { b.str[i] })
 		if x != y {
 			return if x < y { -1 } else { 1 }
 		}
