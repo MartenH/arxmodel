@@ -582,9 +582,11 @@ pub fn (rs &RuleSet) to_flat(opts FlatOptions) Flat {
 	// its other children get one too, of the kind no rule gives (each its own), for their place
 	mut named := map[string]bool{} // `parent child` a rule names
 	mut parents := []string{}
+	mut is_parent := map[string]bool{}
 	for r in rules {
 		tail := r.parent.all_after_last('/')
-		if tail !in parents {
+		if tail !in is_parent {
+			is_parent[tail] = true
 			parents << tail
 		}
 		for kid in r.children {
@@ -659,6 +661,7 @@ fn (rs &RuleSet) content_order() map[string]map[string]int {
 	mut out := map[string]map[string]int{}
 	for name, types in rs.types_of {
 		mut all := []string{}
+		mut placed := map[string]bool{} // the names in all, so only those are looked for in it
 		for t in types {
 			p := rs.schema.complex_types[t].particle
 			if p == xsd.no_particle {
@@ -668,18 +671,18 @@ fn (rs &RuleSet) content_order() map[string]map[string]int {
 			rs.walk(p, 1, mut occ)
 			seq := occ.map(rs.schema.names[rs.schema.elements[it.decl].name.local])
 			for k, child in seq {
-				if child in all {
+				if child in placed {
 					continue
 				}
 				mut at := all.len
 				for next in seq[k + 1..] {
-					i := all.index(next)
-					if i >= 0 {
-						at = i
+					if next in placed {
+						at = all.index(next)
 						break
 					}
 				}
 				all.insert(at, child)
+				placed[child] = true
 			}
 		}
 		mut places := map[string]int{}
