@@ -52,14 +52,6 @@ pub mut:
 	edit      &MEdit = unsafe { nil }
 }
 
-// Refusals is where the conflicts found while applying go: a heap object, so a callback can add
-// to it.
-@[heap]
-struct Refusals {
-mut:
-	list []Conflict
-}
-
 @[params]
 pub struct Merge3Options {
 pub:
@@ -160,32 +152,47 @@ fn merge3_of(base &Merged, d1 &Diff, d2 &Diff, into ?IntoFn) !Merge3 {
 		}
 		kept << c
 	}
-	// a node theirs would copy into another document stays where it is when ours changed below it
-	mut refused := &Refusals{}
-	across := fn [side, d1, mut refused] (c Change) bool {
-		if k := side.below[c.old.i] {
-			refused.list << Conflict{
-				kind:   .moved
-				node:   c.old
-				ours:   d1.changes[k]
-				theirs: c
-			}
-			return false
-		}
-		return true
+	mut stays := &Stays{
+		side: &side
+		ours: d1.changes
 	}
 	mut rest := *d2
 	rest.changes = kept
-	rest.apply_to(mut me, into: into, across: across)!
-	conflicts << refused.list
+	rest.apply_with(mut me, into, none, stays)!
+	conflicts << stays.refused
 	return Merge3{
 		base:      base
 		ours:      *d1
 		theirs:    *d2
 		conflicts: conflicts
-		taken:     kept.len - refused.list.len
+		taken:     kept.len - stays.refused.len
 		edit:      me
 	}
+}
+
+// Stays decides, while theirs is applied, whether a node theirs moves may be copied into another
+// document: not where ours changed something below it. Such a node stays where it is, and that is
+// a conflict.
+@[heap]
+struct Stays {
+	side &Side = unsafe { nil }
+	ours []Change // ours's changes
+mut:
+	refused []Conflict
+}
+
+// allows reports whether theirs's move c may copy its node into another document.
+fn (mut s Stays) allows(c Change) bool {
+	if k := s.side.below[c.old.i] {
+		s.refused << Conflict{
+			kind:   .moved
+			node:   c.old
+			ours:   s.ours[k]
+			theirs: c
+		}
+		return false
+	}
+	return true
 }
 
 // clean reports whether there is no conflict.

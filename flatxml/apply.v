@@ -184,14 +184,20 @@ pub fn (d &Diff) apply(opts ApplyOptions) !&MEdit {
 // apply_to makes the changes of the diff on edits already begun on its old view, read through
 // them: what the diff's old nodes are now, and where they are, is what the edits made of them.
 pub fn (d &Diff) apply_to(mut me MEdit, opts ApplyOptions) ! {
+	d.apply_with(mut me, opts.into, opts.across, unsafe { nil })!
+}
+
+// apply_with is apply_to with its options; stays, where given, decides in place of across.
+fn (d &Diff) apply_with(mut me MEdit, into ?IntoFn, across ?fn (c Change) bool, stays &Stays) ! {
 	if voidptr(me.view) != voidptr(d.old) {
 		return error('apply: the edits are not of the view the diff was made from')
 	}
 	mut a := Applier{
 		d:      d
 		me:     me
-		into:   opts.into
-		across: opts.across
+		into:   into
+		across: across
+		stays:  stays
 	}
 	a.run()!
 }
@@ -211,7 +217,8 @@ struct Applier {
 	into   ?IntoFn
 	across ?fn (c Change) bool
 mut:
-	me &MEdit = unsafe { nil }
+	stays &Stays = unsafe { nil } // merge3's rule for moves into another document, in place of across
+	me    &MEdit = unsafe { nil }
 	// what this pass put in: (a new view node, document) -> the element there
 	made map[u64]ENode
 }
@@ -747,11 +754,9 @@ fn (mut a Applier) move(c Change, mut spots map[int]Spot, default_doc int) !int 
 		across = a.doc_for(c.new.fragment(0), c.parent, spots, default_doc) != frags[0].e.number
 	}
 	if across {
-		if ask := a.across {
-			if !ask(c) {
-				a.stay(frags, mut spots)
-				return frags[0].e.number
-			}
+		if !a.may_cross(c) {
+			a.stay(frags, mut spots)
+			return frags[0].e.number
 		}
 		a.me.copied[c.old.i] = true
 		return a.add(c, mut spots, default_doc)
@@ -765,6 +770,18 @@ fn (mut a Applier) move(c Change, mut spots map[int]Spot, default_doc int) !int 
 		a.made[at_key(c.new.i, k)] = f
 	}
 	return frags[0].e.number
+}
+
+// may_cross reports whether the node of move c may be copied into another document.
+fn (mut a Applier) may_cross(c Change) bool {
+	if a.stays != unsafe { nil } {
+		mut s := a.stays
+		return s.allows(c)
+	}
+	if ask := a.across {
+		return ask(c)
+	}
+	return true
 }
 
 // stay puts the lifted fragments of a node whose move is not made back where they were, and
