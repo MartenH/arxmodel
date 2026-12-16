@@ -204,17 +204,14 @@ pub fn with_value_keys(rs flatxml.RuleSet, vk &ValueKeys) flatxml.RuleSet {
 	if vk.roles.len == 0 {
 		return rs
 	}
-	key_fn := fn [vk] (n flatxml.Node) ?string {
-		return vk.key(n)
-	}
 	mut rules := []flatxml.Rule{cap: rs.rules.len}
 	for r in rs.rules {
 		if vk.names_items_of(r) {
-			// the key function reads the same paths, and more
+			// vk reads the same paths, and more
 			rules << flatxml.Rule{
 				...r
-				key:    []
-				key_fn: key_fn
+				key:   []
+				keyer: flatxml.Keyer(vk)
 			}
 		} else {
 			rules << r

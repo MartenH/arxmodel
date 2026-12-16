@@ -208,12 +208,23 @@ pub fn (r &Ruling) diff_elements(a &Version, b &Version, opts ElementDiffOptions
 // by_first_step is rows sorted by the first step of their names, rows of one step in the order
 // they came.
 fn by_first_step(rows []DiffRow) []DiffRow {
-	mut order := []int{len: rows.len, init: index}
-	order.sort_with_compare(fn [rows] (x &int, y &int) int {
-		c := compare_strings(rows[*x].name.all_before('/'), rows[*y].name.all_before('/'))
-		return if c != 0 { c } else { *x - *y }
-	})
-	return order.map(rows[it])
+	mut order := []Stepped{cap: rows.len}
+	for k, r in rows {
+		order << Stepped{r.name.all_before('/'), k}
+	}
+	order.sort_with_compare(compare_stepped)
+	return order.map(rows[it.index])
+}
+
+// Stepped is a row's first step and its index.
+struct Stepped {
+	step  string
+	index int
+}
+
+fn compare_stepped(x &Stepped, y &Stepped) int {
+	c := compare_strings(x.step, y.step)
+	return if c != 0 { c } else { x.index - y.index }
 }
 
 // changed is the changed element at old_n and new_n (either may be empty): made where there is

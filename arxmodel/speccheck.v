@@ -302,14 +302,14 @@ pub fn with_repeat_keys(rs flatxml.RuleSet, repeat []int, mut ch ContentHashes) 
 	}
 	mut rules := rs.rules.clone()
 	for k in repeat {
-		if k < rules.len && rules[k].key.len == 0 && rules[k].key_fn == none && !rules[k].single {
-			children := rules[k].children.clone()
-			key_fn := fn [mut ch, children] (n flatxml.Node) ?string {
-				return ch.repeat_key(n, children)
-			}
+		if k < rules.len && rules[k].key.len == 0 && rules[k].key_fn == none
+			&& rules[k].keyer == none && !rules[k].single {
 			rules[k] = flatxml.Rule{
 				...rules[k]
-				key_fn: key_fn
+				keyer: flatxml.Keyer(&RepeatKeys{
+					children: rules[k].children.clone()
+					ch:       ch
+				})
 			}
 		}
 	}
@@ -317,6 +317,18 @@ pub fn with_repeat_keys(rs flatxml.RuleSet, repeat []int, mut ch ContentHashes) 
 		...rs
 		rules: rules
 	}
+}
+
+// RepeatKeys keys the unkeyed items of one repeated role by their content (`repeat_key`).
+struct RepeatKeys {
+	children []string
+mut:
+	ch &ContentHashes = unsafe { nil }
+}
+
+fn (r &RepeatKeys) key(n flatxml.Node) ?string {
+	mut ch := r.ch
+	return ch.repeat_key(n, r.children)
 }
 
 // merge_rules is the rule set a merge of the models applies: value keys for identity roles, and
@@ -354,7 +366,7 @@ fn in_ignored(n flatxml.MNode, ignored []string) bool {
 fn short_name_parts(rules flatxml.RuleSet) []int {
 	mut out := []int{cap: rules.rules.len}
 	for r in rules.rules {
-		out << if r.key_fn != none { -1 } else { r.key.index(short_name) }
+		out << if r.key_fn != none || r.keyer != none { -1 } else { r.key.index(short_name) }
 	}
 	return out
 }

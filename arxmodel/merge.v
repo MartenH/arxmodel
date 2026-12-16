@@ -598,35 +598,29 @@ pub fn (rs &RuleSet) to_flat(opts FlatOptions) Flat {
 		if parent !in order {
 			continue
 		}
-		places := order[parent].clone()
-		mut others := places.keys().filter('${parent} ${it}' !in named)
-		others.sort_with_compare(fn [places] (a &string, b &string) int {
-			return places[*a] - places[*b]
-		})
+		mut others := []Placed{}
+		for kid, p in order[parent] {
+			if '${parent} ${kid}' !in named {
+				others << Placed{kid, p}
+			}
+		}
+		others.sort_with_compare(compare_placed)
 		for kid in others {
 			f.described << 'each (for its place)'
 			rules << flatxml.Rule{
 				parent:   parent
-				children: [kid]
+				children: [kid.name]
 			}
 		}
 	}
 	// sorted by parent name, then place in its content, then as made
-	tails := rules.map(it.parent.all_after_last('/'))
-	mut place := []int{cap: rules.len}
+	mut sorted := []RuleAt{cap: rules.len}
 	for k, r in rules {
-		place << order[tails[k]][r.children[0]] or { max_int }
+		tail := r.parent.all_after_last('/')
+		sorted << RuleAt{tail, order[tail][r.children[0]] or { max_int }, k}
 	}
-	mut at := []int{len: rules.len, init: index}
-	at.sort_with_compare(fn [tails, place] (a &int, b &int) int {
-		if tails[*a] != tails[*b] {
-			return if tails[*a] < tails[*b] { -1 } else { 1 }
-		}
-		if place[*a] != place[*b] {
-			return if place[*a] < place[*b] { -1 } else { 1 }
-		}
-		return *a - *b
-	})
+	sorted.sort_with_compare(compare_rule_at)
+	at := sorted.map(it.index)
 	descs := f.described.clone()
 	f.described = at.map(descs[it])
 	// the repeated roles' rules, by their place in the sorted list
@@ -706,6 +700,33 @@ fn (c &Cands) of_rule(rule int, parent string) []int {
 
 fn (c &Cands) children_of(rule int, parent string) []string {
 	return c.of_rule(rule, parent).map(c.list[it].child)
+}
+
+// Placed is a child element name and its place in its parent's content.
+struct Placed {
+	name  string
+	place int
+}
+
+fn compare_placed(a &Placed, b &Placed) int {
+	return a.place - b.place
+}
+
+// RuleAt is a rule's parent name, its child's place in that parent's content, and its index.
+struct RuleAt {
+	tail  string
+	place int
+	index int
+}
+
+fn compare_rule_at(a &RuleAt, b &RuleAt) int {
+	if a.tail != b.tail {
+		return if a.tail < b.tail { -1 } else { 1 }
+	}
+	if a.place != b.place {
+		return if a.place < b.place { -1 } else { 1 }
+	}
+	return a.index - b.index
 }
 
 // emit appends one flatxml rule for the candidates ks (one rule, one spec) under parent.

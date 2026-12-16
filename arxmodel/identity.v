@@ -300,15 +300,12 @@ pub fn identified(id Identity, models []&Model) &Identified {
 
 // flat is the merge rules of the identity rules as applied (see identity_flat).
 pub fn (x &Identified) flat() Flat {
-	key_fn := fn [x] (n flatxml.Node) ?string {
-		return x.key(n)
-	}
 	return Flat{
 		rules:             flatxml.RuleSet{
 			rules: [
 				flatxml.Rule{
 					parent:  '*'
-					key_fn:  key_fn
+					keyer:   flatxml.Keyer(x)
 					keyless: .quiet
 					merge:   true
 				},
