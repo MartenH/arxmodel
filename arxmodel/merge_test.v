@@ -61,7 +61,7 @@ fn test_rules_become_flatxml_rules() {
 	// the item's own text
 	assert flat_rule(f, 'LABELS', 'LABEL').key == ['']
 	// no key computed by the caller
-	assert f.rules.rules.all(it.key_fn == none)
+	assert f.rules.rules.all(it.key_fn == none && it.keyer == none)
 }
 
 fn lib_schema_rules() &RuleSet {

@@ -210,8 +210,9 @@ pub fn with_value_keys(rs flatxml.RuleSet, vk &ValueKeys) flatxml.RuleSet {
 			// vk reads the same paths, and more
 			rules << flatxml.Rule{
 				...r
-				key:   []
-				keyer: flatxml.Keyer(vk)
+				key:    []
+				key_fn: none
+				keyer:  flatxml.Keyer(vk)
 			}
 		} else {
 			rules << r
